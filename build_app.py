@@ -146,6 +146,17 @@ def shown(ws, r, c, plain):
     return f.render_text(plain)
 
 
+# 시트에 흰 글자로 적어 둔 배치 지시: "(해당 셀 사진은 모바일 캘린더 최하단에 배치)"
+# → 그 행 사진을 장면 줄 사이에 끼우지 않고 글 내용 맨 아래에 모으고, 지시 문구는 앱에 보이지 않게 뺀다
+PHOTO_BOTTOM_RE = re.compile(r"\(?\s*해당\s*(?:셀|칸)?\s*(?:사진|이미지)[은는이가]?[^()\n]*?(?:최하단|맨\s*(?:아래|밑))[^()\n]*\)?")
+
+
+def take_photo_bottom(v):
+    """칸 글자에서 '사진 최하단' 지시를 뺀 글자와 지시가 있었는지"""
+    out = PHOTO_BOTTOM_RE.sub("", v)
+    return (out.strip(), True) if out != v else (v, False)
+
+
 def notes_of(ws, r, cells, min_len=40):
     """행의 긴 글(목표·참고사항 등)을 서식 포함해서"""
     return [shown(ws, r, c, v) for c, v in cells if len(v) > min_len]
@@ -765,9 +776,12 @@ def parse_product(ws, colors, blk=None):
         a = cell_text(r, date_col)
         tops = [cell_text(r, c) for c in topic_cols]
         b = "\n\n".join(t for t in tops if t)
-        fields, srcs = {}, {}
+        fields, srcs, photo_bottom = {}, {}, False
         for c, h in headers.items():
             v = val(r, c)
+            if v:
+                v, hit = take_photo_bottom(v)
+                photo_bottom |= hit
             if v and v != "-":
                 fields[h] = shown(ws, r, c, v)
                 srcs[h] = (r, c)
@@ -775,6 +789,9 @@ def parse_product(ws, colors, blk=None):
             if c in head or c in topic_cols or c in hidden_cols:
                 continue
             v = val(r, c)
+            if v:
+                v, hit = take_photo_bottom(v)
+                photo_bottom |= hit
             if v and v != "-":
                 h = headers.get(c - 1, "참고")
                 t_ = shown(ws, r, c, v)
@@ -835,6 +852,8 @@ def parse_product(ws, colors, blk=None):
             it = cur["items"][-1]
             it.setdefault("__images", []).extend(f for f, _, _ in imgs)
             it.setdefault("__pos", []).extend((rr, off) for _, rr, off in imgs)
+        if photo_bottom and cur is not None and cur["items"]:
+            cur["items"][-1]["__bottom"] = True  # 이 칸 사진은 글 내용 맨 아래로
 
     def plain_of(v):
         return re.sub(r"⟪[^⟫]*⟫|⟦([^|⟧]*)\|[^⟧]*⟧", lambda x: x.group(1) or "", v)
@@ -907,7 +926,10 @@ def parse_product(ws, colors, blk=None):
 
     for sl in slots:
         for it in sl["items"]:
-            place_photos(ws, it)
+            if it.get("__bottom"):  # 시트 지시: 사진은 맨 아래 → 장면 줄 사이에 끼우지 않음
+                it.pop("__bands", None)
+            else:
+                place_photos(ws, it)
             it.pop("__src", None)
             it.pop("__pos", None)
     name = blk[4] if blk else ws.title.strip()

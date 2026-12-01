@@ -1739,9 +1739,11 @@ function slotBody(p, s) {
   const many = s.items.length > 1;
   s.items.forEach((it, i) => {
     const imgs = it.__images || [];
-    const target = pickNumberedField(it);
+    const target = it.__bottom ? null : pickNumberedField(it);
     const pairs = Object.entries(it).filter(([k]) => !k.startsWith("__"));
-    const inner = target
+    const inner = it.__bottom  // 시트 지시: 이 칸 사진은 글 내용 맨 아래
+      ? pairs.map(([k, v]) => fieldHTML(k, v)).join("") + gallery(imgs, "비주얼 예시")
+      : target
       ? pairs.map(([k, v]) => k === target ? interleaved(k, v, imgs, it.__place, it.__marks) : fieldHTML(k, v)).join("")
       : fieldsWithPhotos(pairs, imgs, "비주얼 예시");
     h += many ? `<div class="cut"><div class="lb">컷 ${i + 1}</div>${inner}</div>` : inner;
